@@ -19,8 +19,8 @@ importers:
         specifier: ^0.11.5
         version: 0.11.5(react@18.3.1)
       '@kubohiroya/turbowarp-extension-manifest':
-        specifier: ^0.8.0
-        version: 0.8.0
+        specifier: ^0.9.1
+        version: 0.9.1
       '@kubohiroya/vite-plugin-turbowarp-extension':
         specifier: ^0.12.0
         version: 0.12.0(vite@8.2.2(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.1))
@@ -287,8 +287,8 @@ packages:
       react-dom:
         optional: true
 
-  '@kubohiroya/turbowarp-extension-manifest@0.8.0':
-    resolution: {integrity: sha512-mSVMD34rgwefDBEjCSVfDXCe0bpT3S0CdSaTSDjUCRLBsvNpDupeznVWYuk6VsoMYJ34iqTYbRnS7TLItJX46A==}
+  '@kubohiroya/turbowarp-extension-manifest@0.9.1':
+    resolution: {integrity: sha512-/RfNPvFGFskDPTIo1rzNCdfkNVp7XdyIPG0TGqRR09CHm5eonJPfDanDvNFQcsUIuPfnlUyVaYJXDUiqzpgHDA==}
     engines: {node: '>=24'}
 
   '@kubohiroya/turbowarp-named-functions@0.6.2':
@@ -1371,7 +1371,7 @@ snapshots:
     optionalDependencies:
       react: 18.3.1
 
-  '@kubohiroya/turbowarp-extension-manifest@0.8.0': {}
+  '@kubohiroya/turbowarp-extension-manifest@0.9.1': {}
 
   '@kubohiroya/turbowarp-named-functions@0.6.2': {}
 
