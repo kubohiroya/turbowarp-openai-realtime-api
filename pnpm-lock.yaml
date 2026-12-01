@@ -19,11 +19,11 @@ importers:
         specifier: ^0.11.5
         version: 0.11.5(react@18.3.1)
       '@kubohiroya/turbowarp-extension-manifest':
-        specifier: ^0.9.1
-        version: 0.9.1
+        specifier: ^0.10.0
+        version: 0.10.0
       '@kubohiroya/vite-plugin-turbowarp-extension':
-        specifier: ^0.12.0
-        version: 0.12.0(vite@8.2.2(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.1))
+        specifier: ^1.0.0
+        version: 1.0.0(vite@8.2.2(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.1))
       '@types/node':
         specifier: ^24.13.3
         version: 24.13.3
@@ -287,16 +287,16 @@ packages:
       react-dom:
         optional: true
 
-  '@kubohiroya/turbowarp-extension-manifest@0.9.1':
-    resolution: {integrity: sha512-/RfNPvFGFskDPTIo1rzNCdfkNVp7XdyIPG0TGqRR09CHm5eonJPfDanDvNFQcsUIuPfnlUyVaYJXDUiqzpgHDA==}
+  '@kubohiroya/turbowarp-extension-manifest@0.10.0':
+    resolution: {integrity: sha512-wVfguUWhAeMu3mDQCURSHGILdq6YN9CnkCISokbUV26c13FP0Y/Q30sMPs/ktrndIXIpVWlJu+KG9RzB7ydGPA==}
     engines: {node: '>=24'}
 
   '@kubohiroya/turbowarp-named-functions@0.6.2':
     resolution: {integrity: sha512-Rrgj8gr9RxCbeyumMhrK80Mdru6+l9HYka0Vf0DF/R59f68qOFInOo7KTTt7Z0hy1udAJz6TV8yo5bns1S0Uzw==}
     engines: {node: '>=24'}
 
-  '@kubohiroya/vite-plugin-turbowarp-extension@0.12.0':
-    resolution: {integrity: sha512-N0coyfka5ACKxRpXRtaCeDS7AmiAxr0QkrSP8w7REB/4yqiFxiG2z0GePczCXYpKC+cvWP0+WgYJKp29NvUNCQ==}
+  '@kubohiroya/vite-plugin-turbowarp-extension@1.0.0':
+    resolution: {integrity: sha512-pNRv9mSfW6jn85vqxlYYpQqqDUrarv9Rf4xY51zHANppe8E+W/FP6ev0TQqLC6wF256OfQyUEyfev0x8OzjEFA==}
     engines: {node: '>=24'}
     peerDependencies:
       vite: '>=8.0.0'
@@ -1371,11 +1371,11 @@ snapshots:
     optionalDependencies:
       react: 18.3.1
 
-  '@kubohiroya/turbowarp-extension-manifest@0.9.1': {}
+  '@kubohiroya/turbowarp-extension-manifest@0.10.0': {}
 
   '@kubohiroya/turbowarp-named-functions@0.6.2': {}
 
-  '@kubohiroya/vite-plugin-turbowarp-extension@0.12.0(vite@8.2.2(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.1))':
+  '@kubohiroya/vite-plugin-turbowarp-extension@1.0.0(vite@8.2.2(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.1))':
     dependencies:
       acorn: 8.18.0
       magic-string: 1.4.5
