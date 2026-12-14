@@ -402,6 +402,16 @@ realtime.release();
 | `subscribe` | Events: `state`, `response`, `usage`, `error`, `sessionTimeLimitReached` |
 | `release` | Disconnect and detach listeners |
 
+Other members and exports:
+
+| Name | Purpose |
+|---|---|
+| `scanFunctions()` | Validate the `define function` hats without connecting (the check `connect` runs first) |
+| `settings` / `sessionTimeLimitSeconds` | Read the settings that the next connection will use |
+| `SUPPORTED_MODELS` / `DEFAULT_RELAY_ENDPOINT` | The model names offered by the block menu, and the default relay endpoint (`http://127.0.0.1:8787`) |
+| `MODEL_PRICES` / `PRICES_AS_OF` | The price table behind the `costUSD` estimate and the date it was taken |
+| Options `fetch`, `createTransport`, `now`, `setTimer`, `clearTimer`, `functions` | Replace the HTTP client, the Realtime transport or the clock (for tests or a custom transport), or share one named-functions instance |
+
 ## Compatibility
 
 | Identifier | Value | Stability |
