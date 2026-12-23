@@ -1,0 +1,80 @@
+.package-overview {
+  container-type: inline-size;
+  display: block;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  text-align: start;
+  color: #102f42;
+  background: #e9f7f2;
+  font-family: system-ui, sans-serif;
+}
+.package-overview .overview-panel {
+  box-sizing: border-box;
+  min-height: 62.5cqw;
+  display: grid;
+  align-content: center;
+  gap: 3cqw;
+  padding: 4.6cqw 5cqw;
+  border-inline-start: 1.5cqw solid #19715d;
+}
+.package-overview .overview-name {
+  margin: 0;
+  color: inherit;
+  font: 700 6.5cqw/1.1 system-ui, sans-serif;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.package-overview .overview-purpose {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-width: none;
+  color: inherit;
+  font: 800 9cqw/1.12 system-ui, sans-serif;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.package-overview .overview-example {
+  display: flex;
+  align-items: center;
+  gap: 3cqw;
+  color: #133c54;
+  font: 700 7cqw/1.05 system-ui, sans-serif;
+}
+.package-overview .overview-value {
+  box-sizing: border-box;
+  padding: 1.5cqw 2.5cqw;
+  color: #133c54;
+  background: #fff;
+  border: .5cqw solid #509184;
+  border-radius: 2cqw;
+}
+.package-overview .overview-result {
+  color: white;
+  background: #24546a;
+  border-color: #24546a;
+}
+.package-overview .overview-board {
+  width: 20cqw;
+  height: 15cqw;
+  border: 1cqw solid white;
+  background: repeating-conic-gradient(#153c4a 0 25%, white 0 50%) 0 0 / 10cqw 10cqw;
+}
+@media (prefers-color-scheme: dark) {
+  .package-overview { color: #effff8; background: #15362f; }
+  .package-overview .overview-example { color: #effff8; }
+  .package-overview .overview-panel { border-color: #69cbb0; }
+}
+
+.package-overview-guide {
+  box-sizing: border-box;
+  max-width: 640px;
+  margin: 1rem auto 2rem;
+  padding-inline: 1rem;
+  font: 1rem/1.6 system-ui, sans-serif;
+}
+.package-overview-guide a { text-decoration: underline; }
