@@ -14,9 +14,9 @@ A TurboWarp extension for talking with the OpenAI Realtime API by voice or text,
 
 ## Minimal sample
 
-[Open in TurboWarp Editor](https://turbowarp.org/editor?project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-openai-realtime-api%2Fsamples%2Frelay-text-reply.sb3) · [Download SB3](https://kubohiroya.github.io/turbowarp-openai-realtime-api/samples/relay-text-reply.sb3)
+[Open in TurboWarp Plus Editor](https://kubohiroya.github.io/turbowarp-plus-editor/editor.html?lang=en&project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-openai-realtime-api%2Fsamples%2Frelay-text-reply.sb3) · [Download SB3](https://kubohiroya.github.io/turbowarp-openai-realtime-api/samples/relay-text-reply.sb3)
 
-1. Open the sample, enable **Run without sandbox**, and allow the bundled extension. Green flag only resets local state.
+1. Open the demo and click the green flag. It only resets local state.
 2. Run your localhost relay, configure the provider there, then click **Configure**. Enter its loopback origin, then the eight-digit one-time pairing code. Never enter an API key. At the final prompt, press Enter with an empty answer to clear the entered code.
 3. Confirm **Relay paired = true**, then click **Start**. One reply is displayed as text and the session ends. Microphone stays off and no audio is played.
 4. Click **Stop / Clear** to end the session and clear settings/results. Before saving or sharing, complete the empty-answer prompt and clear; reopening the original sample also restores blank input values.
