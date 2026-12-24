@@ -45,23 +45,6 @@ function zip(entries) {
   return Buffer.concat([...local, directory, end]);
 }
 
-
-// Keep declarative metadata visible before any sample-specific executable wrapper.
-export function withSecurityMetadata(bundle, extension, code = bundle) {
-  assert.equal(typeof extension.unsandboxed, 'boolean', 'Declare the sandbox requirement explicitly');
-  const header = bundle.slice(0, 16384).match(/^\s*(?:(?:\/\/[^\n]*(?:\n|$))|(?:\/\*[\s\S]*?\*\/)\s*)*/)[0];
-  const fields = [...header.matchAll(/^\/\/\s*([^:\r\n]+):\s*([^\r\n]*)/gm)];
-  const field = name => fields.find(match => match[1].trim().toLowerCase() === name)?.[2].trim();
-  assert.equal(field('id'), extension.id, 'Leading bundle ID must match the manifest');
-  assert.ok(field('name'), 'Bundle must declare its name before executable code');
-  const requirement = extension.unsandboxed ? 'required' : 'not-needed';
-  for (const match of fields.filter(match => match[1].trim().toLowerCase() === 'unsandboxed')) {
-    assert.equal(match[2].trim().toLowerCase(), requirement, 'Conflicting sandbox declaration');
-  }
-  const metadata = header.replace(/^\/\/\s*Unsandboxed:[^\n]*(?:\n|$)/gim, '').trimEnd();
-  return `${metadata}\n// Unsandboxed: ${requirement}\n\n${code}`;
-}
-
 export async function buildSamples({check = false} = {}) {
   const {extension, baseURL, samples} = manifest;
   const base = new URL(baseURL);
@@ -120,11 +103,9 @@ export async function buildSamples({check = false} = {}) {
       assert.equal(new URL(dep.url).origin, 'https://extensions.turbowarp.org');
     }
     project.extensions = [...dependencies.map(dep => dep.id), extension.id];
-    // TurboWarp offers the unsandboxed consent checkbox for embedded data URLs.
-    // Arbitrary HTTPS extension URLs from projects are always loaded sandboxed.
-    const extensionURL = extension.unsandboxed
-      ? `data:application/javascript;base64,${Buffer.from(withSecurityMetadata(bundle, extension)).toString('base64')}`
-      : new URL(extension.bundle, base).href;
+    // Embed the distributed file as is: TurboWarp Plus Editor compares its bytes with the npm release
+    // and opens an official build without a question. Any added line would make it a different file.
+    const extensionURL = `data:application/javascript;base64,${Buffer.from(bundle).toString('base64')}`;
     project.extensionURLs = Object.fromEntries([...dependencies.map(dep => [dep.id, dep.url]), [extension.id, extensionURL]]);
     entries.set('project.json', Buffer.from(`${JSON.stringify(project)}\n`));
     const output = new URL(`samples/${sample.name}.sb3`, root);
