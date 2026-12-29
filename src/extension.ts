@@ -11,7 +11,9 @@ import {
   parseJsonOrText,
   readArgumentPath,
   toScratchValue,
-  type BlockUtilityLike
+  type BlockUtilityLike,
+  type RuntimeLike,
+  type RuntimeThread
 } from '@kubohiroya/turbowarp-named-functions/composition';
 import {normalizeOutputMode} from './session-config.js';
 
@@ -44,7 +46,12 @@ export const DEFINE_FUNCTION_OPCODE = `${extensionConfig.id}_defineFunction`;
 export const RESPONSE_DONE_OPCODE = `${extensionConfig.id}_whenResponseDone`;
 export const TIME_LIMIT_OPCODE = `${extensionConfig.id}_whenSessionTimeLimitReached`;
 
-export type RealtimeExtensionDependencies = Omit<RealtimeCompositionOptions, 'functionHatOpcode'>;
+/** The VM runtime, with what this extension needs to start its own hats. */
+export type ExtensionRuntime = RuntimeLike & {startHats(opcode: string): RuntimeThread[]};
+
+export type RealtimeExtensionDependencies = Omit<RealtimeCompositionOptions, 'functionHatOpcode' | 'runtime'> & {
+  runtime: ExtensionRuntime;
+};
 
 type Args = Record<string, unknown>;
 

@@ -501,6 +501,8 @@ var DEFAULT_RELAY_ENDPOINT = "http://127.0.0.1:8787";
 function createRealtimeComposition(options) {
 	return new Composition(options);
 }
+/** The model waits for the result of a function it calls, so a function that never returns must fail. */
+var FUNCTION_TIMEOUT_MS = 3e4;
 var Composition = class {
 	constructor(options) {
 		this.options = options;
@@ -522,7 +524,8 @@ var Composition = class {
 		this.ownsFunctions = options.functions === void 0;
 		this.namedFunctions = options.functions ?? createNamedFunctions({
 			runtime: options.runtime,
-			functionHatOpcode: options.functionHatOpcode
+			functionHatOpcode: options.functionHatOpcode,
+			timeoutMs: FUNCTION_TIMEOUT_MS
 		});
 		this.session = new RealtimeSession({
 			callFunction: (name, args) => this.namedFunctions.call(name, args, { exportedOnly: true }),

@@ -3,14 +3,14 @@
 //   SCRATCH_VM_PATH=/path/to/TurboWarp/scratch-vm pnpm test
 import {createRequire} from 'node:module';
 import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
-import type {RuntimeLike} from '@kubohiroya/turbowarp-named-functions/composition';
+import type {ExtensionRuntime} from '../src/extension.js';
 import type {RealtimeEvent, RealtimeTransport, TransportConnectOptions} from '../src/transport.js';
 
 const vmPath = process.env.SCRATCH_VM_PATH;
 const ID = 'kubohiroyaopenairealtime';
 
 interface VirtualMachineLike {
-  runtime: RuntimeLike & {
+  runtime: ExtensionRuntime & {
     setFramerate?(fps: number): void;
     getSpriteTargetByName(name: string): {lookupVariableByNameAndType(name: string, type: string): {value: unknown}};
   };

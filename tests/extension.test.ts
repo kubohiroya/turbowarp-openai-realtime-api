@@ -142,10 +142,11 @@ describe('OpenAIRealtimeExtension', () => {
       response: {output: [{type: 'function_call', name: 'get_score', call_id: 'call_1', arguments: '{"player":{"name":"Ada"}}'}]}
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(runtime.startedHats).toContain(DEFINE_FUNCTION_OPCODE);
 
-    // The VM evaluates the started hat, then runs its script. The thread's top block is the hat.
-    const thread = runtime.spawnThread('hat0');
+    // The VM evaluates the hat of the started script, then runs the script.
+    const [thread] = runtime.startedScripts;
+    expect(thread?.topBlock).toBe('hat0');
+    if (!thread) return;
     expect(extension.defineFunction({NAME: 'other'}, {thread})).toBe(false);
     expect(extension.defineFunction({NAME: 'get_score'}, {thread})).toBe(true);
     expect(extension.functionArgument({PATH: 'player.name'}, {thread})).toBe('Ada');
@@ -161,6 +162,27 @@ describe('OpenAIRealtimeExtension', () => {
     ]);
   });
 
+  it('tells the model that a function timed out after 30 seconds', async () => {
+    const {extension, runtime, transport} = setup();
+    runtime.targets = [targetWithFunctions(DEFINE_FUNCTION_OPCODE, [{name: 'endless'}])];
+    await extension.pairRelay({CODE: '12345678'});
+    await extension.connect({MICROPHONE: 'off'});
+    vi.useFakeTimers();
+    try {
+      transport.options?.onEvent({
+        type: 'response.done',
+        response: {output: [{type: 'function_call', name: 'endless', call_id: 'call_1', arguments: '{}'}]}
+      });
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(runtime.startedScripts).toHaveLength(1);
+      expect(transport.sent).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect((transport.sent[0]?.item as {output: string}).output).toContain('timed out');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not let the model call functions that are not exported', async () => {
     const {extension, runtime, transport} = setup();
     runtime.targets = [targetWithFunctions(DEFINE_FUNCTION_OPCODE, [{name: 'secret_op', exportAs: 'none'}])];
@@ -171,7 +193,7 @@ describe('OpenAIRealtimeExtension', () => {
       response: {output: [{type: 'function_call', name: 'secret_op', call_id: 'c', arguments: '{}'}]}
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(runtime.startedHats).not.toContain(DEFINE_FUNCTION_OPCODE);
+    expect(runtime.startedScripts).toEqual([]);
     expect((transport.sent[0]?.item as {output: string}).output).toContain('not exported');
   });
 

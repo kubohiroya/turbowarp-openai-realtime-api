@@ -113,6 +113,9 @@ export function createRealtimeComposition(options: RealtimeCompositionOptions): 
   return new Composition(options);
 }
 
+/** The model waits for the result of a function it calls, so a function that never returns must fail. */
+const FUNCTION_TIMEOUT_MS = 30_000;
+
 class Composition implements RealtimeComposition {
   private relayEndpoint = DEFAULT_RELAY_ENDPOINT;
   private relaySession: RelaySession | null = null;
@@ -142,7 +145,11 @@ class Composition implements RealtimeComposition {
     this.ownsFunctions = options.functions === undefined;
     this.namedFunctions =
       options.functions ??
-      createNamedFunctions({runtime: options.runtime, functionHatOpcode: options.functionHatOpcode});
+      createNamedFunctions({
+        runtime: options.runtime,
+        functionHatOpcode: options.functionHatOpcode,
+        timeoutMs: FUNCTION_TIMEOUT_MS
+      });
     this.session = new RealtimeSession({
       callFunction: (name, args) => this.namedFunctions.call(name, args, {exportedOnly: true}),
       onResponseText: (text) => {

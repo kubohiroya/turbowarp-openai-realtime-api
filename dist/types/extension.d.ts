@@ -1,9 +1,15 @@
 import { type RealtimeCompositionOptions } from './composition.js';
-import { type BlockUtilityLike } from '@kubohiroya/turbowarp-named-functions/composition';
+import { type BlockUtilityLike, type RuntimeLike, type RuntimeThread } from '@kubohiroya/turbowarp-named-functions/composition';
 export declare const DEFINE_FUNCTION_OPCODE: string;
 export declare const RESPONSE_DONE_OPCODE: string;
 export declare const TIME_LIMIT_OPCODE: string;
-export type RealtimeExtensionDependencies = Omit<RealtimeCompositionOptions, 'functionHatOpcode'>;
+/** The VM runtime, with what this extension needs to start its own hats. */
+export type ExtensionRuntime = RuntimeLike & {
+    startHats(opcode: string): RuntimeThread[];
+};
+export type RealtimeExtensionDependencies = Omit<RealtimeCompositionOptions, 'functionHatOpcode' | 'runtime'> & {
+    runtime: ExtensionRuntime;
+};
 type Args = Record<string, unknown>;
 /** Block surface over the Realtime composition. */
 export declare class OpenAIRealtimeExtension implements TurboWarpExtension {

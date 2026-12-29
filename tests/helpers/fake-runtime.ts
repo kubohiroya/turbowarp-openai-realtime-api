@@ -3,16 +3,24 @@ import type {RuntimeLike, RuntimeThread} from '@kubohiroya/turbowarp-named-funct
 type RuntimeTarget = RuntimeLike['targets'][number];
 type SerializedBlock = RuntimeTarget['blocks']['_blocks'][string];
 
-/** Minimal stand-in for the TurboWarp runtime: records startHats calls and lets tests drive steps. */
+/** Minimal stand-in for the TurboWarp runtime: records what it starts and lets tests drive steps. */
 export class FakeRuntime implements RuntimeLike {
   public targets: RuntimeTarget[] = [];
   public threads: RuntimeThread[] = [];
   public readonly startedHats: string[] = [];
+  /** Threads that function calls started, in order. */
+  public readonly startedScripts: RuntimeThread[] = [];
   private readonly listeners = new Map<string, Array<(...args: unknown[]) => void>>();
 
   public startHats(opcode: string): RuntimeThread[] {
     this.startedHats.push(opcode);
     return [];
+  }
+
+  public _pushThread(blockId: string): RuntimeThread {
+    const thread = this.spawnThread(blockId);
+    this.startedScripts.push(thread);
+    return thread;
   }
 
   public on(event: string, listener: (...args: unknown[]) => void): void {
