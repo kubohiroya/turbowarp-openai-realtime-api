@@ -558,7 +558,45 @@ var block_definitions_default = {
 	}
 };
 //#endregion
-//#region node_modules/.pnpm/@kubohiroya+turbowarp-named-functions@0.19.0/node_modules/@kubohiroya/turbowarp-named-functions/dist/composition.js
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-named-functions@0.25.0/node_modules/@kubohiroya/turbowarp-named-functions/dist/composition.js
+function readLiteralInput(block, blocks, inputName) {
+	const input = block.inputs?.[inputName];
+	if (!input) throw new Error(`${inputName} is missing`);
+	if (input.block && input.block !== input.shadow) throw new Error(`${inputName} must be literal text, not a reporter block`);
+	const shadowId = input.shadow ?? input.block;
+	const shadow = shadowId ? blocks[shadowId] : void 0;
+	const field = shadow?.fields ? Object.values(shadow.fields)[0] : void 0;
+	if (!field) throw new Error(`${inputName} is missing`);
+	return String(field.value ?? "");
+}
+function readOptionalLiteralInput(block, blocks, inputName) {
+	if (!block.inputs?.[inputName]) return void 0;
+	return readLiteralInput(block, blocks, inputName);
+}
+/** Reads a dropdown that does not accept reporters; the VM stores it as a field on the block. */
+function readMenuField(block, fieldName) {
+	const field = block.fields?.[fieldName];
+	if (!field) throw new Error(`${fieldName} is missing`);
+	return String(field.value ?? "");
+}
+/**
+* The blocks stacked under `block`, in order. Shadow blocks are skipped, and a `next` chain that
+* loops or leaves the container stops the walk instead of hanging.
+*/
+function stackBelow(block, blocks) {
+	const stack = [];
+	const seen = /* @__PURE__ */ new Set([block.id]);
+	let nextId = block.next ?? null;
+	while (nextId) {
+		if (seen.has(nextId)) break;
+		seen.add(nextId);
+		const next = blocks[nextId];
+		if (!next) break;
+		if (next.shadow !== true) stack.push(next);
+		nextId = next.next ?? null;
+	}
+	return stack;
+}
 /**
 * A small JSON Schema validator for function arguments and returns. It interprets the schema at run time and
 * never generates code, so it also works where `eval` is unavailable (for example Cloudflare Workers).
@@ -688,294 +726,6 @@ function deepEqual(left, right) {
 function asRecord$2(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
 }
-function outcomeToPromise(outcome) {
-	if (outcome.state === "fulfilled") return Promise.resolve(outcome.value);
-	if (outcome.state === "rejected") return Promise.reject(outcome.error);
-	return outcome.promise;
-}
-var FunctionDispatcher = class {
-	constructor(runtime, options) {
-		this.runtime = runtime;
-		this.options = options;
-		this.queue = [];
-		this.running = /* @__PURE__ */ new Map();
-		this.direct = /* @__PURE__ */ new Set();
-		this.byThread = /* @__PURE__ */ new Map();
-		this.interpretedCallers = 0;
-		this.starting = null;
-		this.step = 0;
-		this.onAfterExecute = () => this.afterStep();
-		this.onStopAll = () => this.cancelAll("The project was stopped.");
-		this.timeoutMs = options.timeoutMs ?? 3e4;
-		this.setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
-		this.clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle));
-		const port = runtime.getThreadExecutionPort?.();
-		this.port = port?.version === 1 ? port : null;
-		runtime.on("AFTER_EXECUTE", this.onAfterExecute);
-		runtime.on("PROJECT_STOP_ALL", this.onStopAll);
-	}
-	/** True when calls can run inside the calling block. Any function may then recurse. */
-	get runsSynchronously() {
-		return this.port !== null;
-	}
-	/**
-	* Starts a named function. `caller` is the thread of the block making the call, if any; it is used
-	* to detect reentrant calls.
-	*/
-	invoke(name, args, caller, returnSchema) {
-		return outcomeToPromise(this.invokeNow({
-			name,
-			args,
-			caller,
-			returnSchema
-		}));
-	}
-	/**
-	* Starts a named function and reports right away whether it already settled. With the port and a
-	* `script`, a function that does not wait settles before this returns, unless it runs `frames` or
-	* neither it nor its caller is compiled.
-	*/
-	invokeNow(request) {
-		const { name, caller } = request;
-		if (!this.options.knownNames().has(name)) return {
-			state: "rejected",
-			error: /* @__PURE__ */ new Error(`Unknown function: ${name}`)
-		};
-		const parentChain = caller ? this.byThread.get(caller)?.chain ?? [] : [];
-		const chain = [...parentChain, name];
-		if (this.port && request.script) return this.runDirect(this.port, request, chain);
-		if (parentChain.includes(name)) return {
-			state: "rejected",
-			error: /* @__PURE__ */ new Error(`Reentrant call: ${chain.join(" -> ")}. Recursion needs the TurboWarp Plus runtime; use a custom block for recursion here.`)
-		};
-		const invocation = this.createInvocation(request, chain);
-		this.armTimer(invocation);
-		this.queue.push(invocation);
-		this.pump();
-		return invocation.outcome ?? {
-			state: "pending",
-			promise: invocation.promise
-		};
-	}
-	/** Hat predicate: true only for the script that should run the invocation being started. */
-	matchHat(name, thread) {
-		if (!thread) return false;
-		const bound = this.byThread.get(thread);
-		if (bound) return bound.name === name.trim();
-		const invocation = this.starting;
-		if (!invocation || invocation.name !== name.trim()) return false;
-		const script = invocation.script;
-		if (script && (thread.topBlock !== script.blockId || thread.target && thread.target !== script.target)) return false;
-		invocation.thread = thread;
-		this.byThread.set(thread, invocation);
-		this.starting = null;
-		return true;
-	}
-	argumentsFor(thread) {
-		const invocation = thread ? this.byThread.get(thread) : void 0;
-		if (!invocation) throw new Error("This block can only be used inside a running function.");
-		return invocation.args;
-	}
-	returnFrom(thread, value) {
-		const invocation = thread ? this.byThread.get(thread) : void 0;
-		if (!invocation) throw new Error("return can only be used inside a running function.");
-		this.settleWithValue(invocation, value);
-	}
-	cancelAll(reason) {
-		for (const invocation of [
-			...this.queue,
-			...this.running.values(),
-			...this.direct
-		]) this.settle(invocation, new Error(reason));
-		if (this.starting) this.settle(this.starting, new Error(reason));
-	}
-	get pendingCount() {
-		return this.queue.length + this.running.size + this.direct.size;
-	}
-	release() {
-		this.cancelAll("Named functions were released.");
-		this.runtime.off?.("AFTER_EXECUTE", this.onAfterExecute);
-		this.runtime.off?.("PROJECT_STOP_ALL", this.onStopAll);
-	}
-	runDirect(port, request, chain) {
-		const invocation = this.createInvocation(request, chain);
-		invocation.promise.catch(() => void 0);
-		const script = request.script;
-		try {
-			const thread = port.startScript(script.blockId, script.target);
-			invocation.thread = thread;
-			this.byThread.set(thread, invocation);
-			this.direct.add(invocation);
-			if (request.runMode !== "frames" && chain.length <= 128 && this.runInsideCall(port, thread, request.caller) === "done") this.settleWithValue(invocation, null);
-		} catch (error) {
-			this.settle(invocation, error instanceof Error ? error : new Error(String(error)));
-		}
-		if (invocation.outcome) return invocation.outcome;
-		this.armTimer(invocation);
-		return {
-			state: "pending",
-			promise: invocation.promise
-		};
-	}
-	/** Runs the thread now, or returns null and leaves it to the sequencer when running it now is unsafe. */
-	runInsideCall(port, thread, caller) {
-		if (this.options.compileFunctions !== false && thread.isCompiled === false && !thread.triedToCompile) thread.tryCompile?.();
-		const interpretedCaller = caller?.isCompiled === false;
-		if (thread.isCompiled !== true && (interpretedCaller || this.interpretedCallers > 0)) return null;
-		if (interpretedCaller) this.interpretedCallers += 1;
-		try {
-			return port.runNow(thread);
-		} finally {
-			if (interpretedCaller) this.interpretedCallers -= 1;
-		}
-	}
-	createInvocation(request, chain) {
-		let resolve = () => void 0;
-		let reject = () => void 0;
-		const promise = new Promise((resolvePromise, rejectPromise) => {
-			resolve = resolvePromise;
-			reject = rejectPromise;
-		});
-		return {
-			name: request.name,
-			args: request.args,
-			...request.returnSchema === void 0 ? {} : { returnSchema: request.returnSchema },
-			...request.checkReturn ? { checkReturn: request.checkReturn } : {},
-			chain,
-			...request.script ? { script: request.script } : {},
-			promise,
-			resolve,
-			reject,
-			thread: null,
-			startedAtStep: -1,
-			timer: null,
-			settled: false,
-			outcome: null
-		};
-	}
-	armTimer(invocation) {
-		if (invocation.settled) return;
-		invocation.timer = this.setTimer(() => this.settle(invocation, /* @__PURE__ */ new Error(`Function ${invocation.name} timed out.`)), this.timeoutMs);
-	}
-	pump() {
-		if (this.starting) return;
-		const index = this.queue.findIndex((invocation) => !this.running.has(invocation.name));
-		if (index < 0) return;
-		const [invocation] = this.queue.splice(index, 1);
-		if (!invocation) return;
-		this.running.set(invocation.name, invocation);
-		this.starting = invocation;
-		invocation.startedAtStep = this.step;
-		for (const opcode of this.options.hatOpcodes) this.runtime.startHats(opcode);
-	}
-	afterStep() {
-		this.step += 1;
-		const starting = this.starting;
-		if (starting && this.step - starting.startedAtStep > 2) this.settle(starting, /* @__PURE__ */ new Error(`Function ${starting.name} did not start. Is its script already running?`));
-		for (const invocation of [...this.running.values(), ...this.direct]) if (invocation.thread && !this.runtime.threads.includes(invocation.thread)) this.settleWithValue(invocation, null);
-		this.pump();
-	}
-	settle(invocation, error, value) {
-		if (invocation.settled) return;
-		invocation.settled = true;
-		if (invocation.timer !== null) this.clearTimer(invocation.timer);
-		const queued = this.queue.indexOf(invocation);
-		if (queued >= 0) this.queue.splice(queued, 1);
-		if (this.running.get(invocation.name) === invocation) this.running.delete(invocation.name);
-		this.direct.delete(invocation);
-		if (invocation.thread) this.byThread.delete(invocation.thread);
-		if (this.starting === invocation) this.starting = null;
-		if (error) {
-			invocation.outcome = {
-				state: "rejected",
-				error
-			};
-			invocation.reject(error);
-		} else {
-			invocation.outcome = {
-				state: "fulfilled",
-				value
-			};
-			invocation.resolve(value);
-		}
-	}
-	settleWithValue(invocation, value) {
-		if (invocation.returnSchema !== void 0) {
-			const errors = validateAgainstSchema(value, invocation.returnSchema);
-			if (errors.length === 0) errors.push(...invocation.checkReturn?.(value) ?? []);
-			if (errors.length > 0) {
-				this.settle(invocation, /* @__PURE__ */ new Error(`Invalid return value for ${invocation.name}: ${errors.join("; ")}`));
-				return;
-			}
-		}
-		this.settle(invocation, null, value);
-	}
-};
-/** Resolves a dotted path such as `items.0.name` inside parsed JSON arguments. */
-function readArgumentPath(args, path) {
-	const trimmed = path.trim();
-	if (trimmed.length === 0) return args;
-	let current = args;
-	for (const segment of trimmed.split(".")) {
-		if (current === null || typeof current !== "object") return void 0;
-		current = current[segment];
-	}
-	return current;
-}
-/** Converts a value for a Scratch reporter: objects and arrays become JSON text. */
-function toScratchValue(value) {
-	if (value === void 0 || value === null) return "";
-	if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
-	return JSON.stringify(value);
-}
-/** Parses block text: JSON text becomes JSON, anything else stays a string. */
-function parseJsonOrText(text) {
-	const trimmed = text.trim();
-	if (trimmed.length === 0) return "";
-	try {
-		return JSON.parse(trimmed);
-	} catch {
-		return text;
-	}
-}
-function readLiteralInput(block, blocks, inputName) {
-	const input = block.inputs?.[inputName];
-	if (!input) throw new Error(`${inputName} is missing`);
-	if (input.block && input.block !== input.shadow) throw new Error(`${inputName} must be literal text, not a reporter block`);
-	const shadowId = input.shadow ?? input.block;
-	const shadow = shadowId ? blocks[shadowId] : void 0;
-	const field = shadow?.fields ? Object.values(shadow.fields)[0] : void 0;
-	if (!field) throw new Error(`${inputName} is missing`);
-	return String(field.value ?? "");
-}
-function readOptionalLiteralInput(block, blocks, inputName) {
-	if (!block.inputs?.[inputName]) return void 0;
-	return readLiteralInput(block, blocks, inputName);
-}
-/** Reads a dropdown that does not accept reporters; the VM stores it as a field on the block. */
-function readMenuField(block, fieldName) {
-	const field = block.fields?.[fieldName];
-	if (!field) throw new Error(`${fieldName} is missing`);
-	return String(field.value ?? "");
-}
-/**
-* The blocks stacked under `block`, in order. Shadow blocks are skipped, and a `next` chain that
-* loops or leaves the container stops the walk instead of hanging.
-*/
-function stackBelow(block, blocks) {
-	const stack = [];
-	const seen = /* @__PURE__ */ new Set([block.id]);
-	let nextId = block.next ?? null;
-	while (nextId) {
-		if (seen.has(nextId)) break;
-		seen.add(nextId);
-		const next = blocks[nextId];
-		if (!next) break;
-		if (next.shadow !== true) stack.push(next);
-		nextId = next.next ?? null;
-	}
-	return stack;
-}
 /**
 * Functions as values.
 *
@@ -993,6 +743,10 @@ function stackBelow(block, blocks) {
 * the same signature.
 */
 function toFunctionRef(definition) {
+	if (definition.anonymous && definition.blockId !== void 0) return {
+		$function: anonymousReferenceName(definition.blockId),
+		sprite: definition.targetName
+	};
 	return definition.scope === "global" ? { $function: definition.name } : {
 		$function: definition.name,
 		sprite: definition.targetName
@@ -1063,7 +817,7 @@ function checkFunctionValues(value, schema, resolve, path = "$") {
 	if (!object || !properties) return [];
 	return Object.entries(properties).flatMap(([name, rule]) => Object.hasOwn(object, name) ? checkFunctionValues(object[name], rule, resolve, `${path}.${name}`) : []);
 }
-function signatureOf({ parameters, returns }) {
+function signatureOf({ parameters, returns, anonymous }) {
 	const required = Array.isArray(parameters.required) ? parameters.required : [];
 	return {
 		parameters: Object.entries(asRecord$1$1(parameters.properties) ?? {}).map(([name, schema]) => ({
@@ -1071,7 +825,8 @@ function signatureOf({ parameters, returns }) {
 			schema,
 			required: required.includes(name)
 		})),
-		returns
+		returns,
+		undeclared: anonymous !== void 0
 	};
 }
 function signatureOfType(type) {
@@ -1096,7 +851,7 @@ function signatureIssue(actual, expected) {
 		}
 	}
 	const returns = asRecord$1$1(expected.returns);
-	return returns ? typeIssue(actual.returns ?? {}, returns, "its result", true) : null;
+	return returns && !actual.undeclared ? typeIssue(actual.returns ?? {}, returns, "its result", true) : null;
 }
 /**
 * Why a value described by `from` may not suit `to`. Types are compared, not limits or allowed values.
@@ -1334,6 +1089,64 @@ function resolveNamed(text, label, requireObjectType, resolveSchema) {
 	if (requireObjectType && schema.type !== "object") throw new Error("args schema must have \"type\": \"object\"");
 	validateSchemaDefinition(schema, label);
 	return schema;
+}
+/**
+* Functions without a name, written where they are used.
+*
+* The block holds the script of the function and reports a function value for it, like the `function`
+* block does for a named one: `{"$function": "#<block id>", "sprite": "Cat"}`. A name never contains `#`,
+* so the two cannot be confused. The value stands for the block, not for a copy of its script: it is
+* found again by its id on every call, and stops working when the block is deleted.
+*/
+var PREFIX = "#";
+var BODY = "SUBSTACK";
+/** Stands in messages where another function has its name. */
+var SHOWN_NAME = "anonymous function";
+var anonymousFunctionId = (name) => name.startsWith(PREFIX) ? name.slice(1) : null;
+/** What `$function` holds in the value of the function in this block. */
+var anonymousReferenceName = (blockId) => PREFIX + blockId;
+/** The arguments of the block, typed as `x, y`. */
+function anonymousParameters(block, blocks) {
+	const names = readLiteralInput(block, blocks, "PARAMETERS").split(/[,、，]/u).map((name) => name.trim()).filter((name) => name !== "");
+	const repeated = names.find((name, index) => names.indexOf(name) !== index);
+	if (repeated !== void 0) throw new Error(`An anonymous function has two arguments called ${repeated}.`);
+	return names;
+}
+/** Throws when the arguments cannot be read. */
+function readAnonymousFunction(target, block) {
+	const blocks = target.blocks._blocks;
+	return {
+		name: SHOWN_NAME,
+		scope: "sprite",
+		description: "",
+		parameters: {
+			type: "object",
+			properties: Object.fromEntries(anonymousParameters(block, blocks).map((name) => [name, {}]))
+		},
+		exportAs: "none",
+		runMode: "instant",
+		targetName: target.getName?.() ?? (target.isStage ? "Stage" : "sprite"),
+		target,
+		blockId: block.id,
+		anonymous: { firstBlockId: block.inputs?.[BODY]?.block ?? null }
+	};
+}
+/**
+* Finds the function by its value. Any sprite that was given the value can call it. It runs as the sprite
+* that holds the block, or as the caller when that is a clone of the same sprite.
+*/
+function resolveAnonymousFunction(targets, opcode, blockId, sprite, caller) {
+	for (const target of targets) {
+		if (target.isOriginal === false) continue;
+		const block = Object.hasOwn(target.blocks._blocks, blockId) ? target.blocks._blocks[blockId] : void 0;
+		if (block?.opcode !== opcode) continue;
+		const definition = readAnonymousFunction(target, block);
+		if (sprite !== void 0 && definition.targetName !== sprite) continue;
+		return {
+			definition,
+			runAs: caller && sameSprite(target, caller) ? caller : target
+		};
+	}
 }
 /**
 * Lowers `define schema` block stacks into the canonical JSON Schema objects consumed by
@@ -1667,6 +1480,353 @@ function messageOf$1(error) {
 	return error instanceof Error ? error.message : String(error);
 }
 /**
+* Keeps what the `define function` and `define schema` hats of the project say, so that a call does not
+* read every block again.
+*
+* What is kept is used only while the project is known to be unchanged. Before each use, the sprites are
+* compared with the ones that were read: which they are, their order and names, their block tables, and the
+* version of each table. The VM replaces `blocks._cache.scripts` with a new object at every change of a
+* block (`Blocks.resetCache`), at once, and also where it reports no change; that object is the version.
+* The comparison takes time for each sprite and clone, and none for blocks.
+*
+* `PROJECT_CHANGED` alone is not enough: the VM adds a duplicated sprite, and the sprites of a project
+* being loaded, without it. It is still followed, because the VM reports a changed field before it resets
+* its cache, and for tools that write a block themselves and then only report it.
+*
+* Where block tables have no version, nothing is kept.
+*/
+var CHANGE_EVENTS = [
+	"PROJECT_CHANGED",
+	"PROJECT_LOADED",
+	"RUNTIME_DISPOSED"
+];
+var DefinitionCatalog = class {
+	constructor(runtime, hatOpcodes, schemaOpcodes) {
+		this.runtime = runtime;
+		this.hatOpcodes = hatOpcodes;
+		this.schemaOpcodes = schemaOpcodes;
+		this.kept = null;
+		this.forget = () => {
+			this.kept = null;
+		};
+		for (const event of CHANGE_EVENTS) if (runtime.prependListener) runtime.prependListener(event, this.forget);
+		else runtime.on(event, this.forget);
+	}
+	/** The definitions of the project as it is now. */
+	current() {
+		if (this.kept && isUnchanged(this.kept.from, this.runtime.targets)) return this.kept.definitions;
+		const from = readTargets(this.runtime.targets);
+		const definitions = this.read();
+		this.kept = from && {
+			definitions,
+			from
+		};
+		return definitions;
+	}
+	release() {
+		for (const event of CHANGE_EVENTS) this.runtime.off?.(event, this.forget);
+		this.forget();
+	}
+	read() {
+		const { targets } = this.runtime;
+		const schemas = this.schemaOpcodes ? scanSchemaDefinitions(targets, this.schemaOpcodes) : {
+			schemas: [],
+			errors: []
+		};
+		const functions = scanFunctionDefinitions(targets, this.hatOpcodes, this.schemaOpcodes ? { resolveSchema: (reference, label) => resolveSchemaReference(schemas.schemas, reference, label) } : {});
+		const byName = /* @__PURE__ */ new Map();
+		for (const definition of functions.functions) {
+			const named = byName.get(definition.name);
+			if (named) named.push(definition);
+			else byName.set(definition.name, [definition]);
+		}
+		return {
+			functions,
+			schemas,
+			byName
+		};
+	}
+};
+/** What to compare later, or null when a block table has no version. Clones share the blocks of their sprite. */
+function readTargets(targets) {
+	const read = [];
+	for (const target of targets) {
+		if (target.isOriginal === false) continue;
+		const version = target.blocks._cache?.scripts;
+		if (!version) return null;
+		read.push({
+			target,
+			name: target.getName?.(),
+			blocks: target.blocks._blocks,
+			version
+		});
+	}
+	return read;
+}
+function isUnchanged(read, targets) {
+	let index = 0;
+	for (const target of targets) {
+		if (target.isOriginal === false) continue;
+		const before = read[index++];
+		if (before?.target !== target || before.version !== target.blocks._cache?.scripts || before.blocks !== target.blocks._blocks || before.name !== target.getName?.()) return false;
+	}
+	return index === read.length;
+}
+/** `Thread.STATUS_RUNNING` of the VM. */
+var RUNNING = 0;
+/** The VM sees a settled promise after a few microtasks: one for each promise that wraps the first. */
+var MICROTASKS_TO_WAKE = 10;
+function outcomeToPromise(outcome) {
+	if (outcome.state === "fulfilled") return Promise.resolve(outcome.value);
+	if (outcome.state === "rejected") return Promise.reject(outcome.error);
+	return outcome.promise;
+}
+var FunctionDispatcher = class {
+	constructor(runtime, options = {}) {
+		this.runtime = runtime;
+		this.options = options;
+		this.running = /* @__PURE__ */ new Set();
+		this.nextFrame = [];
+		this.frame = 0;
+		this.byThread = /* @__PURE__ */ new Map();
+		this.interpretedCallers = 0;
+		this.callsOnStack = 0;
+		this.resumable = [];
+		this.resuming = false;
+		this.onAfterExecute = () => this.afterStep();
+		this.onStopAll = () => this.cancelAll("The project was stopped.");
+		this.timeoutMs = options.timeoutMs;
+		this.setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
+		this.clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle));
+		this.now = options.now ?? (() => performance.now());
+		const port = runtime.getThreadExecutionPort?.();
+		this.port = port?.version === 1 ? port : null;
+		runtime.on("AFTER_EXECUTE", this.onAfterExecute);
+		runtime.on("PROJECT_STOP_ALL", this.onStopAll);
+	}
+	/** True when calls can run inside the calling block. */
+	get runsSynchronously() {
+		return this.port !== null;
+	}
+	/** Whether the thread runs a function. */
+	runsFunction(thread) {
+		return thread !== void 0 && this.byThread.has(thread);
+	}
+	/**
+	* Starts a function and reports right away whether it already settled. With the port, a function that
+	* does not wait settles before this returns, unless it runs `frames` or neither it nor its caller is
+	* compiled.
+	*/
+	invokeNow(request) {
+		const { caller } = request;
+		const outer = caller && this.byThread.get(caller);
+		const depthInFrame = outer?.frame === this.frame ? outer.depthInFrame + 1 : 1;
+		const invocation = this.createInvocation(request, depthInFrame);
+		invocation.promise.catch(() => void 0);
+		this.running.add(invocation);
+		const runsInsideCall = this.port !== null && request.runMode !== "frames" && this.callsOnStack < 128;
+		if (!runsInsideCall && depthInFrame > 50) this.nextFrame.push({
+			invocation,
+			request
+		});
+		else this.run(invocation, request, runsInsideCall);
+		if (invocation.outcome) return invocation.outcome;
+		this.armTimer(invocation);
+		invocation.waitingCaller = caller;
+		return {
+			state: "pending",
+			promise: invocation.promise
+		};
+	}
+	/** Hat predicate: true only for a script that a call started. The thread is bound before its hat runs. */
+	matchHat(name, thread) {
+		return thread !== void 0 && this.byThread.get(thread)?.name === name.trim();
+	}
+	argumentsFor(thread) {
+		const invocation = thread ? this.byThread.get(thread) : void 0;
+		if (!invocation) throw new Error("This block can only be used inside a running function.");
+		return invocation.args;
+	}
+	returnFrom(thread, value) {
+		const invocation = thread ? this.byThread.get(thread) : void 0;
+		if (!invocation) throw new Error("return can only be used inside a running function.");
+		this.settleWithValue(invocation, value);
+	}
+	cancelAll(reason) {
+		this.nextFrame = [];
+		for (const invocation of [...this.running]) this.settle(invocation, new Error(reason));
+	}
+	get pendingCount() {
+		return this.running.size;
+	}
+	release() {
+		this.cancelAll("Named functions were released.");
+		this.runtime.off?.("AFTER_EXECUTE", this.onAfterExecute);
+		this.runtime.off?.("PROJECT_STOP_ALL", this.onStopAll);
+	}
+	run(invocation, request, insideCall) {
+		try {
+			const thread = this.startThread(this.port, request.script, request.anonymous === true);
+			invocation.thread = thread;
+			this.byThread.set(thread, invocation);
+			if (this.port && insideCall && this.runInsideCall(this.port, thread, request.caller) === "done") this.settleWithValue(invocation, null);
+		} catch (error) {
+			this.settle(invocation, error instanceof Error ? error : new Error(String(error)));
+		}
+	}
+	startThread(port, { blockId, target }, anonymous) {
+		if (port && !anonymous) return port.startScript(blockId, target);
+		const thread = this.runtime._pushThread?.(blockId, target);
+		if (!thread) throw new Error("This runtime cannot run a function.");
+		return thread;
+	}
+	/** Runs the thread now, or returns null and leaves it to the sequencer when running it now is unsafe. */
+	runInsideCall(port, thread, caller) {
+		if (this.options.compileFunctions !== false && thread.isCompiled === false && !thread.triedToCompile) thread.tryCompile?.();
+		const interpretedCaller = caller?.isCompiled === false;
+		if (thread.isCompiled !== true && (interpretedCaller || this.interpretedCallers > 0)) return null;
+		return this.runOnStack(port, thread, interpretedCaller);
+	}
+	runOnStack(port, thread, interpretedCaller) {
+		this.callsOnStack += 1;
+		if (interpretedCaller) this.interpretedCallers += 1;
+		try {
+			return port.runNow(thread);
+		} finally {
+			this.callsOnStack -= 1;
+			if (interpretedCaller) this.interpretedCallers -= 1;
+		}
+	}
+	/** Lets the function that waited for this call go on, unless it is drawn frame by frame. */
+	wakeCaller({ waitingCaller }) {
+		if (!this.port || !waitingCaller || this.byThread.get(waitingCaller)?.runMode !== "instant") return;
+		if (waitingCaller.status === RUNNING) return;
+		this.resumable.push(waitingCaller);
+		if (!this.resuming) this.resumeCallers(this.port);
+	}
+	/**
+	* Runs in microtasks, so never inside a block or the sequencer. A function that is not ready, or that the
+	* time does not reach, is left to the sequencer, which goes on with it in the next frame.
+	*/
+	async resumeCallers(port) {
+		this.resuming = true;
+		const start = this.now();
+		for (let thread = this.resumable.shift(); thread; thread = this.resumable.shift()) {
+			for (let i = 0; i < MICROTASKS_TO_WAKE && thread.status !== RUNNING; i++) await Promise.resolve();
+			const invocation = this.byThread.get(thread);
+			if (!invocation || thread.status !== RUNNING || !this.runtime.threads.includes(thread) || this.runtime.blockExecutionObserver?.paused || this.now() - start >= 20) continue;
+			try {
+				if (this.runOnStack(port, thread, false) === "done") this.settleWithValue(invocation, null);
+			} catch (error) {
+				this.settle(invocation, error instanceof Error ? error : new Error(String(error)));
+			}
+		}
+		this.resuming = false;
+	}
+	createInvocation(request, depthInFrame) {
+		let resolve = () => void 0;
+		let reject = () => void 0;
+		const promise = new Promise((resolvePromise, rejectPromise) => {
+			resolve = resolvePromise;
+			reject = rejectPromise;
+		});
+		return {
+			name: request.name,
+			args: request.args,
+			...request.returnSchema === void 0 ? {} : { returnSchema: request.returnSchema },
+			...request.checkReturn ? { checkReturn: request.checkReturn } : {},
+			waitingCaller: void 0,
+			runMode: request.runMode ?? "instant",
+			promise,
+			resolve,
+			reject,
+			thread: null,
+			frame: this.frame,
+			depthInFrame,
+			timer: null,
+			settled: false,
+			outcome: null
+		};
+	}
+	armTimer(invocation) {
+		if (this.timeoutMs === void 0) return;
+		invocation.timer = this.setTimer(() => this.settle(invocation, /* @__PURE__ */ new Error(`Function ${invocation.name} timed out.`)), this.timeoutMs);
+	}
+	afterStep() {
+		this.frame += 1;
+		if (this.running.size === 0) return;
+		const alive = new Set(this.runtime.threads);
+		for (const invocation of [...this.running]) if (invocation.thread && !alive.has(invocation.thread)) this.settleWithValue(invocation, null);
+		const waiting = this.nextFrame;
+		this.nextFrame = [];
+		for (const { invocation, request } of waiting) {
+			if (invocation.settled) continue;
+			invocation.frame = this.frame;
+			invocation.depthInFrame = 1;
+			this.run(invocation, request, false);
+		}
+	}
+	settle(invocation, error, value) {
+		if (invocation.settled) return;
+		invocation.settled = true;
+		if (invocation.timer !== null) this.clearTimer(invocation.timer);
+		this.running.delete(invocation);
+		if (invocation.thread) this.byThread.delete(invocation.thread);
+		if (error) {
+			invocation.outcome = {
+				state: "rejected",
+				error
+			};
+			invocation.reject(error);
+		} else {
+			invocation.outcome = {
+				state: "fulfilled",
+				value
+			};
+			invocation.resolve(value);
+		}
+		this.wakeCaller(invocation);
+	}
+	settleWithValue(invocation, value) {
+		if (invocation.returnSchema !== void 0) {
+			const errors = validateAgainstSchema(value, invocation.returnSchema);
+			if (errors.length === 0) errors.push(...invocation.checkReturn?.(value) ?? []);
+			if (errors.length > 0) {
+				this.settle(invocation, /* @__PURE__ */ new Error(`Invalid return value for ${invocation.name}: ${errors.join("; ")}`));
+				return;
+			}
+		}
+		this.settle(invocation, null, value);
+	}
+};
+/** Resolves a dotted path such as `items.0.name` inside parsed JSON arguments. */
+function readArgumentPath(args, path) {
+	const trimmed = path.trim();
+	if (trimmed.length === 0) return args;
+	let current = args;
+	for (const segment of trimmed.split(".")) {
+		if (current === null || typeof current !== "object") return void 0;
+		current = current[segment];
+	}
+	return current;
+}
+/** Converts a value for a Scratch reporter: objects and arrays become JSON text. */
+function toScratchValue(value) {
+	if (value === void 0 || value === null) return "";
+	if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+	return JSON.stringify(value);
+}
+/** Parses block text: JSON text becomes JSON, anything else stays a string. */
+function parseJsonOrText(text) {
+	const trimmed = text.trim();
+	if (trimmed.length === 0) return "";
+	try {
+		return JSON.parse(trimmed);
+	} catch {
+		return text;
+	}
+}
+/**
 * Composition API: named functions without TurboWarp block definitions.
 *
 * A consumer extension owns its `define function` hat (and its opcode) and forwards the hat
@@ -1686,10 +1846,9 @@ var NamedFunctionsImpl = class {
 		this.forgetPromises = () => this.promises.clear();
 		this.maxInFlight = Math.max(1, options.maxInFlight ?? 8);
 		this.maxRetained = Math.max(1, options.maxRetainedPromises ?? 256);
-		this.hatOpcodes = [options.functionHatOpcode, ...options.functionHatWithArgumentsOpcode ? [options.functionHatWithArgumentsOpcode] : []];
+		const hatOpcodes = [options.functionHatOpcode, ...options.functionHatWithArgumentsOpcode ? [options.functionHatWithArgumentsOpcode] : []];
+		this.catalog = new DefinitionCatalog(options.runtime, hatOpcodes, options.schemaBlockOpcodes);
 		const dispatcherOptions = {
-			hatOpcodes: this.hatOpcodes,
-			knownNames: () => new Set(this.scan().functions.map((definition) => definition.name)),
 			...options.compileFunctions === void 0 ? {} : { compileFunctions: options.compileFunctions },
 			...options.timeoutMs === void 0 ? {} : { timeoutMs: options.timeoutMs },
 			...options.setTimer ? { setTimer: options.setTimer } : {},
@@ -1699,37 +1858,55 @@ var NamedFunctionsImpl = class {
 		options.runtime.on("PROJECT_STOP_ALL", this.forgetPromises);
 	}
 	scan() {
-		if (!this.options.schemaBlockOpcodes) return scanFunctionDefinitions(this.options.runtime.targets, this.hatOpcodes);
-		const schemas = this.schemas().schemas;
-		return scanFunctionDefinitions(this.options.runtime.targets, this.hatOpcodes, { resolveSchema: (reference, label) => resolveSchemaReference(schemas, reference, label) });
+		const { functions, errors } = this.catalog.current().functions;
+		return {
+			functions: functions.map(copyDefinition),
+			errors: [...errors]
+		};
 	}
 	schemas() {
-		const opcodes = this.options.schemaBlockOpcodes;
-		if (!opcodes) return {
-			schemas: [],
-			errors: []
+		const { schemas, errors } = this.catalog.current().schemas;
+		return {
+			schemas: schemas.map((entry) => ({
+				...entry,
+				schema: structuredClone(entry.schema)
+			})),
+			errors: [...errors]
 		};
-		return scanSchemaDefinitions(this.options.runtime.targets, opcodes);
 	}
 	tools() {
-		const errors = [...this.schemas().errors, ...this.scan().errors];
+		const { functions, schemas } = this.catalog.current();
+		const errors = [...schemas.errors, ...functions.errors];
 		if (errors.length > 0) throw new Error(`Invalid function definitions: ${errors.join("; ")}`);
-		return toFunctionTools(this.scan().functions);
+		return toFunctionTools(functions.functions.map(copyDefinition));
 	}
 	isDefined(name, caller) {
-		return this.resolve(name, caller) !== void 0;
+		try {
+			return this.find(name, caller) !== void 0;
+		} catch {
+			return false;
+		}
 	}
 	resolve(callee, caller) {
-		return resolveCallee(this.scan().functions, callee, caller);
+		const resolved = this.find(callee, caller);
+		return resolved && {
+			...resolved,
+			definition: copyDefinition(resolved.definition)
+		};
 	}
 	reference(name, caller) {
-		const { functions } = this.scan();
+		const functions = this.named(name);
 		const resolved = resolveCallee(functions, name, caller);
 		if (!resolved) throw new Error(unknownFunctionMessage(functions, name, caller));
 		return toFunctionRef(resolved.definition);
 	}
+	anonymousReference(blockId, target) {
+		const block = target.blocks._blocks[blockId];
+		if (!block || block.opcode !== this.options.anonymousFunctionOpcode) throw new Error("This block is not an anonymous function.");
+		return toFunctionRef(readAnonymousFunction(target, block));
+	}
 	visible(caller) {
-		const functions = visibleFunctions(this.scan().functions, caller);
+		const functions = visibleFunctions(this.catalog.current().functions.functions, caller).map(copyDefinition);
 		return [...functions.filter((definition) => definition.scope === "sprite"), ...functions.filter((definition) => definition.scope === "global")];
 	}
 	get runsSynchronously() {
@@ -1739,34 +1916,47 @@ var NamedFunctionsImpl = class {
 		return outcomeToPromise(this.callNow(callee, args, options));
 	}
 	callNow(callee, given, options = {}) {
-		const { functions } = this.scan();
-		const caller = options.caller?.target;
-		const resolved = resolveCallee(functions, callee, caller);
-		if (!resolved) return rejected(unknownFunctionMessage(functions, callee, caller));
+		const caller = options.caller ? options.caller.target : options.target;
+		let resolved;
+		try {
+			resolved = this.find(callee, caller);
+		} catch (error) {
+			return rejected(messageOf$2(error));
+		}
+		if (!resolved) return rejected(unknownFunctionMessage(this.named(callee), callee, caller));
 		const { definition, runAs } = resolved;
 		const { name } = definition;
 		if (options.exportedOnly && definition.exportAs !== "tool") return rejected(`Function ${name} is not exported as a tool.`);
 		const args = namedArguments(given, definition);
-		const checkFunctions = (value, schema) => hasFunctionType(schema) ? checkFunctionValues(value, schema, (ref) => resolveCallee(functions, ref, runAs)?.definition ?? unknownFunctionMessage(functions, ref, runAs)) : [];
+		const checkFunctions = (value, schema) => hasFunctionType(schema) ? checkFunctionValues(value, schema, (ref) => this.find(ref, runAs)?.definition ?? unknownFunctionMessage(this.named(ref), ref, runAs)) : [];
 		const errors = validateAgainstSchema(args, definition.parameters);
 		if (errors.length === 0) errors.push(...checkFunctions(args, definition.parameters));
 		if (errors.length > 0) return rejected(`Invalid arguments for ${name}: ${errors.join("; ")}`);
+		const { anonymous } = definition;
+		if (anonymous && anonymous.firstBlockId === null) return {
+			state: "fulfilled",
+			value: null
+		};
 		return this.dispatcher.invokeNow({
 			name,
+			anonymous: anonymous !== void 0,
 			args,
 			caller: options.caller,
 			returnSchema: definition.returns,
 			checkReturn: (value) => checkFunctions(value, definition.returns ?? {}),
 			script: {
 				target: runAs,
-				blockId: definition.blockId
+				blockId: anonymous?.firstBlockId ?? definition.blockId
 			},
 			runMode: definition.runMode
 		});
 	}
 	start(callee, args, options = {}) {
+		if (this.dispatcher.runsFunction(options.caller)) return this.adopt(Promise.resolve().then(() => this.call(callee, args, options)));
+		return this.adopt(this.acquireSlot().then(() => this.call(callee, args, options).finally(() => this.releaseSlot())));
+	}
+	adopt(promise) {
 		const id = `p_${this.nextPromiseId++}`;
-		const promise = this.acquireSlot().then(() => this.call(callee, args, options).finally(() => this.releaseSlot()));
 		const entry = {
 			promise,
 			settled: false
@@ -1801,8 +1991,21 @@ var NamedFunctionsImpl = class {
 	}
 	release() {
 		this.dispatcher.release();
+		this.catalog.release();
 		this.options.runtime.off?.("PROJECT_STOP_ALL", this.forgetPromises);
 		this.promises.clear();
+	}
+	/** The function with or without a name that `caller` can call. Throws for a broken one without a name. */
+	find(callee, caller) {
+		const ref = readFunctionRef(callee);
+		const blockId = ref && anonymousFunctionId(ref.$function);
+		if (!ref || blockId === null) return resolveCallee(this.named(callee), callee, caller);
+		const { anonymousFunctionOpcode: opcode, runtime } = this.options;
+		return opcode === void 0 ? void 0 : resolveAnonymousFunction(runtime.targets, opcode, blockId, ref.sprite, caller);
+	}
+	/** Every function of the name that is called, whichever sprites can call it. */
+	named(callee) {
+		return this.catalog.current().byName.get(calleeName(callee)) ?? [];
 	}
 	lookup(ref) {
 		const id = typeof ref === "object" && ref !== null && typeof ref.$promise === "string" ? ref.$promise : void 0;
@@ -1830,6 +2033,17 @@ var NamedFunctionsImpl = class {
 		}
 	}
 };
+/** The sprite stays the one of the VM; the schemas are the caller's to change. */
+function copyDefinition(definition) {
+	return {
+		...definition,
+		parameters: structuredClone(definition.parameters),
+		...definition.returns ? { returns: structuredClone(definition.returns) } : {}
+	};
+}
+function calleeName(callee) {
+	return readFunctionRef(callee)?.$function ?? String(callee).trim();
+}
 function resolveCallee(functions, callee, caller) {
 	const ref = readFunctionRef(callee);
 	return ref ? resolveFunctionRef(functions, ref, caller) : resolveFunction(functions, String(callee).trim(), caller);
@@ -1837,7 +2051,8 @@ function resolveCallee(functions, callee, caller) {
 /** Names the sprite that owns a function the caller cannot see, so the fix is obvious. */
 function unknownFunctionMessage(functions, callee, caller) {
 	const ref = readFunctionRef(callee);
-	const name = ref ? ref.$function : String(callee).trim();
+	if (ref && anonymousFunctionId(ref.$function) !== null) return "The anonymous function is gone. Run the block that makes it again: it was deleted, or its sprite was renamed, or the project was reopened.";
+	const name = calleeName(callee);
 	const named = functions.filter((definition) => definition.name === name);
 	const elsewhere = (ref?.sprite === void 0 ? void 0 : named.find(({ targetName }) => targetName === ref.sprite)) ?? named[0];
 	if (elsewhere && ref && caller && ref.sprite !== elsewhere.targetName && sameSprite(elsewhere.target, caller)) return `Function ${name} belongs to ${elsewhere.targetName}; a function value for it is ${JSON.stringify(toFunctionRef(elsewhere))}.`;
@@ -2354,6 +2569,8 @@ var DEFAULT_RELAY_ENDPOINT = "http://127.0.0.1:8787";
 function createRealtimeComposition(options) {
 	return new Composition(options);
 }
+/** The model waits for the result of a function it calls, so a function that never returns must fail. */
+var FUNCTION_TIMEOUT_MS = 3e4;
 var Composition = class {
 	constructor(options) {
 		this.options = options;
@@ -2375,7 +2592,8 @@ var Composition = class {
 		this.ownsFunctions = options.functions === void 0;
 		this.namedFunctions = options.functions ?? createNamedFunctions({
 			runtime: options.runtime,
-			functionHatOpcode: options.functionHatOpcode
+			functionHatOpcode: options.functionHatOpcode,
+			timeoutMs: FUNCTION_TIMEOUT_MS
 		});
 		this.session = new RealtimeSession({
 			callFunction: (name, args) => this.namedFunctions.call(name, args, { exportedOnly: true }),
