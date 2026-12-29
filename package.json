@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-openai-realtime-api",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "description": "A TurboWarp extension for the OpenAI Realtime API, using a localhost relay for credentials.",
   "author": {
     "name": "Hiroya Kubo",
@@ -93,6 +93,11 @@
     "sourceState": "local-release-overlay"
   },
   "turbowarpExtension": {
+    "catalog": [
+      {
+        "artifact": "dist/turbowarp-openai-realtime-api.js"
+      }
+    ],
     "resourceDeclaration": {
       "schemaVersion": 1,
       "resources": [
