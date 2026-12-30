@@ -3,6 +3,9 @@
 // Description: Talk with the OpenAI Realtime API from TurboWarp through a localhost relay.
 // By: Hiroya Kubo
 // License: MPL-2.0
+// Version: 0.7.7
+// Package: @kubohiroya/turbowarp-openai-realtime-api
+// Repository: https://github.com/kubohiroya/turbowarp-openai-realtime-api
 
 (function (Scratch) {
   'use strict';
