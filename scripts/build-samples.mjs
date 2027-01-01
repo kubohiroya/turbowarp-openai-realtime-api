@@ -111,7 +111,8 @@ export async function buildSamples({check = false} = {}) {
     const output = new URL(`samples/${sample.name}.sb3`, root);
     const archive = zip(entries);
     if (check) {
-      assert.deepEqual(await readFile(output), archive, `Stale sample: ${sample.name}; run samples:build`);
+      // Not deepEqual: on a mismatch it describes every byte, which takes minutes for a real sample.
+      assert.ok((await readFile(output)).equals(archive), `Stale sample: ${sample.name}; run samples:build`);
     } else {
       await writeFile(output, archive);
     }
