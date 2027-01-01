@@ -16,4 +16,4 @@ localhost capability-proxy（openai provider、課金有効なOpenAI APIアカ�
 
 ## 再生成
 
-`relay-text-reply/project.json` とSVGを編集し、Node.js 26で `node scripts/build-samples.mjs`、`node scripts/build-samples.mjs --check`、`node --test scripts/verify-samples.mjs`。SB3は固定時刻のZIP、distの確認済みJSを同梱します。`node scripts/prepare-pages.mjs` が既存siteとdist/SB3を `_site/` に複製します。本体やフラグ既定値は変更しません。
+`relay-text-reply/project.json` とSVGを編集し、Node.js 26で `pnpm run samples:build`、`pnpm run samples:check`。SB3は固定時刻のZIP、distの確認済みJSを同梱します。`pnpm run pages:build` が既存siteとdist/SB3を `_site/` に複製します。本体やフラグ既定値は変更しません。

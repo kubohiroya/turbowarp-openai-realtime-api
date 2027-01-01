@@ -8,8 +8,8 @@ on:
       - '.github/workflows/pages.yml'
       - 'samples/**'
       - 'dist/**'
-      - 'scripts/*samples.mjs'
-      - 'scripts/prepare-pages.mjs'
+      - 'pnpm-lock.yaml'
+      - 'extension-tools.json'
       - 'package.json'
       - '.nvmrc'
   workflow_dispatch:
@@ -31,10 +31,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - run: node scripts/prepare-pages.mjs
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run pages:build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
