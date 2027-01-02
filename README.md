@@ -65,7 +65,7 @@ The reviewed JavaScript build is committed to this repository, so users do not n
 Install an exact version that you have reviewed:
 
 ```bash
-pnpm add --save-exact @kubohiroya/turbowarp-openai-realtime-api@0.7.9
+pnpm add --save-exact @kubohiroya/turbowarp-openai-realtime-api@0.7.10
 ```
 
 Standalone bundle:
@@ -355,7 +355,7 @@ Reports the most recent relay, connection, or API error, or an empty string.
 | Settings changed while connected | Instructions, voice, output, and tools apply to the next connection. |
 | The model calls a function | Every `define function` hat is started; only the one with the matching NAME runs. Its `return` value is sent back as JSON, then a new response is requested. |
 | A function script ends without `return` | The result is `null`. |
-| A function takes longer than 30 seconds | The model receives `{"error": "Function ... timed out."}`. |
+| A function takes long | The model waits for it, without a time limit. Stopping the project or disconnecting ends a function that never finishes. |
 | Several calls to the same function | They run one at a time in order. Different functions run concurrently. |
 | The model calls a function that is not exported as a tool | The call is refused and the model receives an error. |
 | Project stop | Pending function calls fail; the Realtime session stays open until `disconnect`. |

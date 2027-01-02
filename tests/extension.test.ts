@@ -162,22 +162,25 @@ describe('OpenAIRealtimeExtension', () => {
     ]);
   });
 
-  it('tells the model that a function timed out after 30 seconds', async () => {
+  it('waits for a function that takes long, without a time limit', async () => {
     const {extension, runtime, transport} = setup();
-    runtime.targets = [targetWithFunctions(DEFINE_FUNCTION_OPCODE, [{name: 'endless'}])];
+    runtime.targets = [targetWithFunctions(DEFINE_FUNCTION_OPCODE, [{name: 'slow'}])];
     await extension.pairRelay({CODE: '12345678'});
     await extension.connect({MICROPHONE: 'off'});
     vi.useFakeTimers();
     try {
       transport.options?.onEvent({
         type: 'response.done',
-        response: {output: [{type: 'function_call', name: 'endless', call_id: 'call_1', arguments: '{}'}]}
+        response: {output: [{type: 'function_call', name: 'slow', call_id: 'call_1', arguments: '{}'}]}
       });
-      await vi.advanceTimersByTimeAsync(29_999);
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
       expect(runtime.startedScripts).toHaveLength(1);
       expect(transport.sent).toEqual([]);
-      await vi.advanceTimersByTimeAsync(1);
-      expect((transport.sent[0]?.item as {output: string}).output).toContain('timed out');
+      const thread = runtime.startedScripts[0]!;
+      runtime.endThread(thread);
+      runtime.step();
+      await vi.advanceTimersByTimeAsync(0);
+      expect((transport.sent[0]?.item as {output: string}).output).toBe('null');
     } finally {
       vi.useRealTimers();
     }
