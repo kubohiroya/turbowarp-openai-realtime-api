@@ -280,8 +280,8 @@
       "opcode": "lastError",
       "blockType": "REPORTER",
       "text": "last Realtime error",
-      "description": "Reports the most recent relay, connection, or API error, or an empty string.",
-      "descriptionJa": "直近の中継、接続、APIのエラーを返します。エラーがなければ空文字列を返します。",
+      "description": "Reports the most recent relay, connection, or API error, or an empty string. In `try` of Named Functions, a block that fails goes to `if it fails` instead.",
+      "descriptionJa": "直近の中継、接続、APIのエラーを返します。エラーがなければ空文字列を返します。Named Functionsの`try`の中では、ブロックの失敗はここに残らず、`失敗したら`の側へ進みます。",
       "arguments": {}
     }
   ],

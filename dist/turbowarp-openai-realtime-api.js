@@ -3,7 +3,7 @@
 // Description: Talk with the OpenAI Realtime API from TurboWarp through a localhost relay.
 // By: Hiroya Kubo
 // License: MPL-2.0
-// Version: 0.7.11
+// Version: 0.7.12
 // Package: @kubohiroya/turbowarp-openai-realtime-api
 // Repository: https://github.com/kubohiroya/turbowarp-openai-realtime-api
 
@@ -574,8 +574,8 @@ var block_definitions_default = {
 			"opcode": "lastError",
 			"blockType": "REPORTER",
 			"text": "last Realtime error",
-			"description": "Reports the most recent relay, connection, or API error, or an empty string.",
-			"descriptionJa": "直近の中継、接続、APIのエラーを返します。エラーがなければ空文字列を返します。",
+			"description": "Reports the most recent relay, connection, or API error, or an empty string. In `try` of Named Functions, a block that fails goes to `if it fails` instead.",
+			"descriptionJa": "直近の中継、接続、APIのエラーを返します。エラーがなければ空文字列を返します。Named Functionsの`try`の中では、ブロックの失敗はここに残らず、`失敗したら`の側へ進みます。",
 			"arguments": {}
 		}
 	],
@@ -628,7 +628,7 @@ var block_definitions_default = {
 	}
 };
 //#endregion
-//#region node_modules/.pnpm/@kubohiroya+turbowarp-named-functions@0.35.0/node_modules/@kubohiroya/turbowarp-named-functions/dist/composition.js
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-named-functions@0.36.0/node_modules/@kubohiroya/turbowarp-named-functions/dist/composition.js
 var KEY = /^([0-9a-f]{32}):(.*)$/su;
 var isFunctionId = (value) => typeof value === "string" && /^[0-9a-f]{32}$/u.test(value);
 /** How to name a function where one is called: by its id when it has one. */
@@ -3099,6 +3099,18 @@ var Composition = class {
 	}
 };
 //#endregion
+//#region node_modules/.pnpm/@kubohiroya+turbowarp-runtime-adapter@0.8.4/node_modules/@kubohiroya/turbowarp-runtime-adapter/dist/ports.js
+var ERRORS_PORT = Symbol.for("@kubohiroya/turbowarp-named-functions/errors/v1");
+/**
+* Whether the `try` block of Named Functions 0.36.0 or later would catch an error of a block that this thread runs now.
+* An extension that keeps its failures for a block such as `last error` throws the error instead, or rejects its
+* promise, when this is true. Ask when the block fails: after a wait, the script can have left the `try`.
+*/
+function catchesErrors(runtime, thread) {
+	const port = runtime && Reflect.get(runtime, ERRORS_PORT);
+	return thread !== void 0 && port?.catches?.(thread) === true;
+}
+//#endregion
 //#region src/extension.ts
 var blockDefinitions = block_definitions_default.blocks;
 var menuDefinitions = block_definitions_default.menus;
@@ -3146,32 +3158,32 @@ var OpenAIRealtimeExtension = class {
 		this.fixedEditorsDispose ?? (this.fixedEditorsDispose = registerFixedInputEditors(Scratch, this.fixedEditorRuntime, info.blocks));
 		return info;
 	}
-	configureRelay(args) {
-		this.record(() => this.realtime.configureRelay(Scratch.Cast.toString(args.ENDPOINT)));
+	configureRelay(args, util) {
+		this.record(util, () => this.realtime.configureRelay(Scratch.Cast.toString(args.ENDPOINT)));
 	}
-	pairRelay(args) {
-		return this.recordAsync(() => this.realtime.pairRelay(Scratch.Cast.toString(args.CODE)));
+	pairRelay(args, util) {
+		return this.recordAsync(util, () => this.realtime.pairRelay(Scratch.Cast.toString(args.CODE)));
 	}
 	isRelayPaired() {
 		return this.realtime.isRelayPaired();
 	}
-	setInstructions(args) {
-		this.record(() => this.realtime.setInstructions(Scratch.Cast.toString(args.TEXT)));
+	setInstructions(args, util) {
+		this.record(util, () => this.realtime.setInstructions(Scratch.Cast.toString(args.TEXT)));
 	}
-	setVoice(args) {
-		this.record(() => this.realtime.setVoice(Scratch.Cast.toString(args.VOICE)));
+	setVoice(args, util) {
+		this.record(util, () => this.realtime.setVoice(Scratch.Cast.toString(args.VOICE)));
 	}
-	setOutputMode(args) {
-		this.record(() => this.realtime.setOutputMode(normalizeOutputMode(Scratch.Cast.toString(args.MODE))));
+	setOutputMode(args, util) {
+		this.record(util, () => this.realtime.setOutputMode(normalizeOutputMode(Scratch.Cast.toString(args.MODE))));
 	}
-	setModel(args) {
-		this.record(() => this.realtime.setModel(Scratch.Cast.toString(args.MODEL)));
+	setModel(args, util) {
+		this.record(util, () => this.realtime.setModel(Scratch.Cast.toString(args.MODEL)));
 	}
-	setSessionTimeLimit(args) {
-		this.record(() => this.realtime.setSessionTimeLimit(Scratch.Cast.toNumber(args.SECONDS)));
+	setSessionTimeLimit(args, util) {
+		this.record(util, () => this.realtime.setSessionTimeLimit(Scratch.Cast.toNumber(args.SECONDS)));
 	}
-	connect(args) {
-		return this.recordAsync(() => this.realtime.connect({ microphone: Scratch.Cast.toString(args.MICROPHONE) !== "off" }));
+	connect(args, util) {
+		return this.recordAsync(util, () => this.realtime.connect({ microphone: Scratch.Cast.toString(args.MICROPHONE) !== "off" }));
 	}
 	disconnect() {
 		this.realtime.disconnect();
@@ -3191,8 +3203,8 @@ var OpenAIRealtimeExtension = class {
 	whenSessionTimeLimitReached() {
 		return true;
 	}
-	sendText(args) {
-		this.record(() => this.realtime.sendText(Scratch.Cast.toString(args.TEXT)));
+	sendText(args, util) {
+		this.record(util, () => this.realtime.sendText(Scratch.Cast.toString(args.TEXT)));
 	}
 	whenResponseDone() {
 		return true;
@@ -3207,7 +3219,7 @@ var OpenAIRealtimeExtension = class {
 		try {
 			return toScratchValue(readArgumentPath(this.realtime.functionArguments(util?.thread), Scratch.Cast.toString(args.PATH)));
 		} catch (error) {
-			this.lastErrorMessage = messageOf(error);
+			this.failed(util, error);
 			return "";
 		}
 	}
@@ -3215,7 +3227,7 @@ var OpenAIRealtimeExtension = class {
 		try {
 			return JSON.stringify(this.realtime.functionArguments(util?.thread) ?? null);
 		} catch (error) {
-			this.lastErrorMessage = messageOf(error);
+			this.failed(util, error);
 			return "";
 		}
 	}
@@ -3224,7 +3236,7 @@ var OpenAIRealtimeExtension = class {
 			this.realtime.returnFromFunction(util?.thread, parseJsonOrText(Scratch.Cast.toString(args.VALUE)));
 			util?.stopThisScript?.();
 		} catch (error) {
-			this.lastErrorMessage = messageOf(error);
+			this.failed(util, error);
 		}
 	}
 	usageValue(args) {
@@ -3237,21 +3249,26 @@ var OpenAIRealtimeExtension = class {
 	lastError() {
 		return this.lastErrorMessage;
 	}
-	record(action) {
+	record(util, action) {
 		try {
 			action();
 			this.lastErrorMessage = "";
 		} catch (error) {
-			this.lastErrorMessage = messageOf(error);
+			this.failed(util, error);
 		}
 	}
-	async recordAsync(action) {
+	async recordAsync(util, action) {
 		try {
 			await action();
 			this.lastErrorMessage = "";
 		} catch (error) {
-			this.lastErrorMessage = messageOf(error);
+			this.failed(util, error);
 		}
+	}
+	/** In the `try` of Named Functions the error goes there, and is not kept here. */
+	failed(util, error) {
+		if (catchesErrors(this.fixedEditorRuntime, util?.thread)) throw error;
+		this.lastErrorMessage = messageOf(error);
 	}
 	toScratchBlock(block) {
 		const scratchBlock = {

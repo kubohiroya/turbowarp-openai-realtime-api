@@ -59,7 +59,7 @@ OpenAI Realtime APIと音声やテキストで会話し、ブロックで書い�
 npm packageとして使う場合は、検証済みのversionをexact pinします。
 
 ```bash
-pnpm add --save-exact @kubohiroya/turbowarp-openai-realtime-api@0.7.11
+pnpm add --save-exact @kubohiroya/turbowarp-openai-realtime-api@0.7.12
 ```
 
 ## クイックスタート
@@ -322,7 +322,7 @@ disconnected、connecting、connected、failedのいずれかを返します。
 
 ### `last Realtime error`
 
-直近の中継、接続、APIのエラーを返します。エラーがなければ空文字列を返します。
+直近の中継、接続、APIのエラーを返します。エラーがなければ空文字列を返します。Named Functionsの`try`の中では、ブロックの失敗はここに残らず、`失敗したら`の側へ進みます。
 
 | 項目 | 値 |
 |---|---|

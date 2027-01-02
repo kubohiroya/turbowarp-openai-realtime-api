@@ -19,22 +19,22 @@ export declare class OpenAIRealtimeExtension implements TurboWarpExtension {
     private readonly realtime;
     constructor(deps: RealtimeExtensionDependencies);
     getInfo(): Record<string, unknown>;
-    configureRelay(args: Args): void;
-    pairRelay(args: Args): Promise<void>;
+    configureRelay(args: Args, util?: BlockUtilityLike): void;
+    pairRelay(args: Args, util?: BlockUtilityLike): Promise<void>;
     isRelayPaired(): boolean;
-    setInstructions(args: Args): void;
-    setVoice(args: Args): void;
-    setOutputMode(args: Args): void;
-    setModel(args: Args): void;
-    setSessionTimeLimit(args: Args): void;
-    connect(args: Args): Promise<void>;
+    setInstructions(args: Args, util?: BlockUtilityLike): void;
+    setVoice(args: Args, util?: BlockUtilityLike): void;
+    setOutputMode(args: Args, util?: BlockUtilityLike): void;
+    setModel(args: Args, util?: BlockUtilityLike): void;
+    setSessionTimeLimit(args: Args, util?: BlockUtilityLike): void;
+    connect(args: Args, util?: BlockUtilityLike): Promise<void>;
     disconnect(): void;
     isConnected(): boolean;
     connectionState(): string;
     currentModel(): string;
     sessionElapsed(): number;
     whenSessionTimeLimitReached(): boolean;
-    sendText(args: Args): void;
+    sendText(args: Args, util?: BlockUtilityLike): void;
     whenResponseDone(): boolean;
     lastResponseText(): string;
     defineFunction(args: Args, util?: BlockUtilityLike): boolean;
@@ -48,6 +48,8 @@ export declare class OpenAIRealtimeExtension implements TurboWarpExtension {
     lastError(): string;
     private record;
     private recordAsync;
+    /** In the `try` of Named Functions the error goes there, and is not kept here. */
+    private failed;
     private toScratchBlock;
 }
 export {};
