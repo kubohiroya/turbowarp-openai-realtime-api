@@ -59,7 +59,7 @@ OpenAI Realtime APIと音声やテキストで会話し、ブロックで書い�
 npm packageとして使う場合は、検証済みのversionをexact pinします。
 
 ```bash
-pnpm add --save-exact @kubohiroya/turbowarp-openai-realtime-api@0.7.9
+pnpm add --save-exact @kubohiroya/turbowarp-openai-realtime-api@0.7.10
 ```
 
 ## クイックスタート
@@ -341,7 +341,7 @@ disconnected、connecting、connected、failedのいずれかを返します。
 | 接続中に設定を変えた | instructions、voice、出力、ツールは次の接続から反映される |
 | モデルが関数を呼んだ | すべての`define function`ハットが起動され、NAMEが一致したものだけが実行を続ける。`return`の値をJSONとして返し、新しい応答を要求する |
 | 関数のスクリプトが`return`なしで終わった | 結果は`null`になる |
-| 関数が30秒以内に終わらない | モデルには`{"error": "Function ... timed out."}`を返す |
+| 関数に時間がかかる | 終わるまで待つ。時間切れはない。終わらない関数は、プロジェクトの停止か切断で止まる |
 | 同じ関数を続けて呼ばれた | 1つずつ順番に実行する。異なる関数は並行して実行する |
 | ツールとして公開していない関数をモデルが呼んだ | 呼び出しを拒否し、モデルにエラーを返す |
 | プロジェクトの停止 | 実行中・待機中の関数呼び出しは失敗する。Realtimeのセッションは`disconnect`まで維持する |
