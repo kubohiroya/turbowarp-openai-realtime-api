@@ -15,6 +15,7 @@ import {
   type RuntimeLike,
   type RuntimeThread
 } from '@kubohiroya/turbowarp-named-functions/composition';
+import {catchesErrors} from '@kubohiroya/turbowarp-runtime-adapter/ports';
 import {normalizeOutputMode} from './session-config.js';
 
 type BlockTypeName = 'COMMAND' | 'REPORTER' | 'BOOLEAN' | 'HAT';
@@ -105,12 +106,12 @@ export class OpenAIRealtimeExtension implements TurboWarpExtension {
 
   // ---- relay ------------------------------------------------------------------------------
 
-  public configureRelay(args: Args): void {
-    this.record(() => this.realtime.configureRelay(Scratch.Cast.toString(args.ENDPOINT)));
+  public configureRelay(args: Args, util?: BlockUtilityLike): void {
+    this.record(util, () => this.realtime.configureRelay(Scratch.Cast.toString(args.ENDPOINT)));
   }
 
-  public pairRelay(args: Args): Promise<void> {
-    return this.recordAsync(() => this.realtime.pairRelay(Scratch.Cast.toString(args.CODE)));
+  public pairRelay(args: Args, util?: BlockUtilityLike): Promise<void> {
+    return this.recordAsync(util, () => this.realtime.pairRelay(Scratch.Cast.toString(args.CODE)));
   }
 
   public isRelayPaired(): boolean {
@@ -119,30 +120,30 @@ export class OpenAIRealtimeExtension implements TurboWarpExtension {
 
   // ---- session settings ---------------------------------------------------------------------
 
-  public setInstructions(args: Args): void {
-    this.record(() => this.realtime.setInstructions(Scratch.Cast.toString(args.TEXT)));
+  public setInstructions(args: Args, util?: BlockUtilityLike): void {
+    this.record(util, () => this.realtime.setInstructions(Scratch.Cast.toString(args.TEXT)));
   }
 
-  public setVoice(args: Args): void {
-    this.record(() => this.realtime.setVoice(Scratch.Cast.toString(args.VOICE)));
+  public setVoice(args: Args, util?: BlockUtilityLike): void {
+    this.record(util, () => this.realtime.setVoice(Scratch.Cast.toString(args.VOICE)));
   }
 
-  public setOutputMode(args: Args): void {
-    this.record(() => this.realtime.setOutputMode(normalizeOutputMode(Scratch.Cast.toString(args.MODE))));
+  public setOutputMode(args: Args, util?: BlockUtilityLike): void {
+    this.record(util, () => this.realtime.setOutputMode(normalizeOutputMode(Scratch.Cast.toString(args.MODE))));
   }
 
-  public setModel(args: Args): void {
-    this.record(() => this.realtime.setModel(Scratch.Cast.toString(args.MODEL)));
+  public setModel(args: Args, util?: BlockUtilityLike): void {
+    this.record(util, () => this.realtime.setModel(Scratch.Cast.toString(args.MODEL)));
   }
 
-  public setSessionTimeLimit(args: Args): void {
-    this.record(() => this.realtime.setSessionTimeLimit(Scratch.Cast.toNumber(args.SECONDS)));
+  public setSessionTimeLimit(args: Args, util?: BlockUtilityLike): void {
+    this.record(util, () => this.realtime.setSessionTimeLimit(Scratch.Cast.toNumber(args.SECONDS)));
   }
 
   // ---- connection ---------------------------------------------------------------------------
 
-  public connect(args: Args): Promise<void> {
-    return this.recordAsync(() =>
+  public connect(args: Args, util?: BlockUtilityLike): Promise<void> {
+    return this.recordAsync(util, () =>
       this.realtime.connect({microphone: Scratch.Cast.toString(args.MICROPHONE) !== 'off'})
     );
   }
@@ -173,8 +174,8 @@ export class OpenAIRealtimeExtension implements TurboWarpExtension {
 
   // ---- conversation -------------------------------------------------------------------------
 
-  public sendText(args: Args): void {
-    this.record(() => this.realtime.sendText(Scratch.Cast.toString(args.TEXT)));
+  public sendText(args: Args, util?: BlockUtilityLike): void {
+    this.record(util, () => this.realtime.sendText(Scratch.Cast.toString(args.TEXT)));
   }
 
   public whenResponseDone(): boolean {
@@ -196,7 +197,7 @@ export class OpenAIRealtimeExtension implements TurboWarpExtension {
       const value = readArgumentPath(this.realtime.functionArguments(util?.thread), Scratch.Cast.toString(args.PATH));
       return toScratchValue(value);
     } catch (error) {
-      this.lastErrorMessage = messageOf(error);
+      this.failed(util, error);
       return '';
     }
   }
@@ -205,7 +206,7 @@ export class OpenAIRealtimeExtension implements TurboWarpExtension {
     try {
       return JSON.stringify(this.realtime.functionArguments(util?.thread) ?? null);
     } catch (error) {
-      this.lastErrorMessage = messageOf(error);
+      this.failed(util, error);
       return '';
     }
   }
@@ -215,7 +216,7 @@ export class OpenAIRealtimeExtension implements TurboWarpExtension {
       this.realtime.returnFromFunction(util?.thread, parseJsonOrText(Scratch.Cast.toString(args.VALUE)));
       util?.stopThisScript?.();
     } catch (error) {
-      this.lastErrorMessage = messageOf(error);
+      this.failed(util, error);
     }
   }
 
@@ -236,22 +237,28 @@ export class OpenAIRealtimeExtension implements TurboWarpExtension {
 
   // ---- internals ----------------------------------------------------------------------------
 
-  private record(action: () => void): void {
+  private record(util: BlockUtilityLike | undefined, action: () => void): void {
     try {
       action();
       this.lastErrorMessage = '';
     } catch (error) {
-      this.lastErrorMessage = messageOf(error);
+      this.failed(util, error);
     }
   }
 
-  private async recordAsync(action: () => Promise<void>): Promise<void> {
+  private async recordAsync(util: BlockUtilityLike | undefined, action: () => Promise<void>): Promise<void> {
     try {
       await action();
       this.lastErrorMessage = '';
     } catch (error) {
-      this.lastErrorMessage = messageOf(error);
+      this.failed(util, error);
     }
+  }
+
+  /** In the `try` of Named Functions the error goes there, and is not kept here. */
+  private failed(util: BlockUtilityLike | undefined, error: unknown): void {
+    if (catchesErrors(this.fixedEditorRuntime as object | undefined, util?.thread)) throw error;
+    this.lastErrorMessage = messageOf(error);
   }
 
   private toScratchBlock(block: BlockDefinition): Record<string, unknown> {

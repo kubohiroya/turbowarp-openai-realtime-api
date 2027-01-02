@@ -222,4 +222,14 @@ describe('OpenAIRealtimeExtension', () => {
     expect(extension.functionArgument({PATH: 'x'}, {thread: runtime.spawnThread()})).toBe('');
     expect(extension.lastError()).toContain('inside a running function');
   });
+
+  it('leaves an error to the try of Named Functions', async () => {
+    const {extension, runtime} = setup();
+    const util = {thread: runtime.spawnThread()};
+    Object.assign(runtime, {[Symbol.for('@kubohiroya/turbowarp-named-functions/errors/v1')]: {catches: (thread: object) => thread === util.thread}});
+    expect(() => extension.configureRelay({ENDPOINT: 'https://example.com'}, util)).toThrow('loopback');
+    await expect(extension.connect({MICROPHONE: 'off'}, util)).rejects.toThrow('Pair with the local relay first');
+    expect(() => extension.functionArgument({PATH: 'x'}, util)).toThrow('inside a running function');
+    expect(extension.lastError()).toBe('');
+  });
 });

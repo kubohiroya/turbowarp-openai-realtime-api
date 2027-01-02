@@ -65,7 +65,7 @@ The reviewed JavaScript build is committed to this repository, so users do not n
 Install an exact version that you have reviewed:
 
 ```bash
-pnpm add --save-exact @kubohiroya/turbowarp-openai-realtime-api@0.7.11
+pnpm add --save-exact @kubohiroya/turbowarp-openai-realtime-api@0.7.12
 ```
 
 Standalone bundle:
@@ -336,7 +336,7 @@ Clears the usage totals.
 
 ### `last Realtime error`
 
-Reports the most recent relay, connection, or API error, or an empty string.
+Reports the most recent relay, connection, or API error, or an empty string. In `try` of Named Functions, a block that fails goes to `if it fails` instead.
 
 | Property | Value |
 |---|---|

@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-openai-realtime-api",
-  "version": "0.7.11",
+  "version": "0.7.12",
   "description": "A TurboWarp extension for the OpenAI Realtime API, using a localhost relay for credentials.",
   "author": {
     "name": "Hiroya Kubo",
@@ -85,7 +85,8 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@kubohiroya/turbowarp-named-functions": ">=0.30.0 <0.36.0"
+    "@kubohiroya/turbowarp-named-functions": ">=0.30.0 <0.37.0",
+    "@kubohiroya/turbowarp-runtime-adapter": "^0.8.4"
   },
   "gitHead": "2386a92f281d6285af4c9c61f19e2577453708e5",
   "x-turbowarp-source": {
