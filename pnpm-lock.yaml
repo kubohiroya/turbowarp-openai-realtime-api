@@ -199,8 +199,8 @@ importers:
         specifier: ^0.11.0
         version: 0.11.0
       '@kubohiroya/turbowarp-extension-tools':
-        specifier: ^0.1.2
-        version: 0.1.2
+        specifier: ^0.2.0
+        version: 0.2.0
       '@kubohiroya/vite-plugin-turbowarp-extension':
         specifier: ^1.1.0
         version: 1.1.0(vite@8.2.2(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.1))
@@ -471,8 +471,8 @@ packages:
     resolution: {integrity: sha512-xGhuZG537xNeyxaNGO9RIY/O7bqkVLHSZR2Dmy79mE7Iq15HurZ4XGiHVzAKAIJIGodcpB62Q4LZEy3aFt9RFg==}
     engines: {node: ^22.18.0 || >=24}
 
-  '@kubohiroya/turbowarp-extension-tools@0.1.2':
-    resolution: {integrity: sha512-3Ad8kYftq55AFpxtN9scSNSmRRgUcWkFaf6Jn+H1hm1+xay9zlocCtOSvF81/5ZMh+vGImPDJ+ajbKlznSqlRw==}
+  '@kubohiroya/turbowarp-extension-tools@0.2.0':
+    resolution: {integrity: sha512-n8a6/cbKAoFg7KmQxbryVyIKZ2Vu6a8nzp7qjTNTxUX7MkloSAjKqPm18MgV+VURvL5+khpp2ITR5ASOu4SLCQ==}
     engines: {node: ^22.18.0 || >=24}
     hasBin: true
 
@@ -1558,7 +1558,7 @@ snapshots:
 
   '@kubohiroya/turbowarp-extension-manifest@0.11.0': {}
 
-  '@kubohiroya/turbowarp-extension-tools@0.1.2': {}
+  '@kubohiroya/turbowarp-extension-tools@0.2.0': {}
 
   '@kubohiroya/turbowarp-named-functions@0.25.0': {}
 
